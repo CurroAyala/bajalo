@@ -35,17 +35,64 @@ def asignar_album_mp3(ruta_mp3, nombre_album):
     try:
         audio = EasyID3(ruta_mp3)
         audio['album'] = nombre_album
-        audio.save()
+        audio.save(v2_version=3)
     except Exception as e:
-        print(f"\t\t>>> Error escribiendo metadatos en {ruta_mp3}: {e}")
+        print(f"\t\t>>> Error asignando álbum en {ruta_mp3}: {e}")
 
 def asignar_numero_pista(ruta_mp3, numero_pista):
     try:
         audio = EasyID3(ruta_mp3)
         audio['tracknumber'] = str(numero_pista)
-        audio.save()
+        audio.save(v2_version=3)
     except Exception as e:
-        print(f"\t\t>>> Error escribiendo metadatos en {ruta_mp3}: {e}")
+        print(f"\t\t>>> Error asignando número de pista en {ruta_mp3}: {e}")
+
+def asignar_genero_mp3(ruta_mp3, genero=""):
+    try:
+        audio = EasyID3(ruta_mp3)
+        if genero:
+            audio['genre'] = genero
+        elif 'genre' in audio:
+            del audio['genre']
+        audio.save(v2_version=3)
+    except Exception as e:
+        print(f"\t\t>>> Error asignando género musical en {ruta_mp3}: {e}")
+
+def extraer_artistas_pista(info_video):
+    descripcion = info_video.get('description', '')
+
+    # 1. Plantilla oficial de YouTube Music ("Título · Artista 1 · Artista 2")
+    if 'Provided to YouTube by' in descripcion:
+        for linea in descripcion.splitlines():
+            if ' · ' in linea:
+                partes = [p.strip() for p in linea.split(' · ') if p.strip()]
+                if len(partes) > 1:
+                    return partes[1:]
+
+    # 2. Respaldo para vídeos estándar con etiqueta 'artist'
+    artist = info_video.get('artist')
+    if artist:
+        return [a.strip() for a in artist.split(',') if a.strip()]
+
+    # 3. Último recurso: nombre del canal limpio
+    canal = info_video.get('channel') or info_video.get('uploader') or ''
+    canal_limpio = canal.removesuffix(' - Topic').strip()
+    return [canal_limpio] if canal_limpio else []
+
+
+def asignar_artistas_album_mp3(ruta_mp3, artistas_pista, artista_album):
+    try:
+        audio = EasyID3(ruta_mp3)
+
+        if artistas_pista:
+            audio['artist'] = ", ".join(artistas_pista)
+
+        if artista_album:
+            audio['albumartist'] = artista_album
+
+        audio.save(v2_version=3)
+    except Exception as e:
+        print(f"\t\t>>> Error escribiendo artistas en {ruta_mp3}: {e}")
 
 
 # --------------------------------
@@ -78,6 +125,8 @@ def descargar_audio_youtube(url, nombre=""):
     ydl_opts = {
         'format': 'bestaudio/best',
         'outtmpl': f'{DIRECTORIO_SALIDA}/{nombre}.%(ext)s',
+        'writethumbnail': True,
+        'noplaylist': True,
         'logger': logger(),
 
         'quiet': True,
@@ -91,8 +140,17 @@ def descargar_audio_youtube(url, nombre=""):
             },
             {
                 'key': 'FFmpegMetadata',
-            }
-        ]
+            },
+            {
+                'key': 'FFmpegThumbnailsConvertor',
+                'format': 'jpg',
+            },
+            {
+                'key': 'EmbedThumbnail',
+            },
+        ],
+
+        'postprocessor_args': {'thumbnailsconvertor': ['-vf', 'crop=ih:ih']}
     }
 
     with yt_dlp.YoutubeDL(ydl_opts) as ydl:
@@ -113,7 +171,7 @@ def descargar_audio_youtube(url, nombre=""):
 # -------------------------------
 # MÉTODO PARA DESCARGAR UN ÁLBUM
 # -------------------------------
-def descargar_album_youtube(url, nombre_album=""):
+def descargar_album_youtube(url, nombre_album="", genero=""):
     os.makedirs(DIRECTORIO_SALIDA, exist_ok=True)
 
     if nombre_album == "":
@@ -121,7 +179,11 @@ def descargar_album_youtube(url, nombre_album=""):
 
     ydl_opts = {
         'format': 'bestaudio/best',
-        'outtmpl': f'{DIRECTORIO_SALIDA}/{nombre_album}/%(playlist_index)s %(title)s.%(ext)s',
+        'outtmpl': {
+            'default': f'{DIRECTORIO_SALIDA}/{nombre_album}/%(playlist_index)s %(title)s.%(ext)s',
+            'pl_thumbnail': '',
+        },
+        'writethumbnail': True,
         'logger': logger(),
 
         'quiet': True,
@@ -135,8 +197,17 @@ def descargar_album_youtube(url, nombre_album=""):
             },
             {
                 'key': 'FFmpegMetadata',
-            }
-        ]
+            },
+            {
+                'key': 'FFmpegThumbnailsConvertor',
+                'format': 'jpg',
+            },
+            {
+                'key': 'EmbedThumbnail',
+            },
+        ],
+
+        'postprocessor_args': {'thumbnailsconvertor': ['-vf', 'crop=ih:ih']}
     }
 
     archivos_descargados = []
@@ -149,12 +220,20 @@ def descargar_album_youtube(url, nombre_album=""):
 
             if 'entries' in info:
                 n = 1
+                artista_album = None
+
                 for entry in info['entries']:
                     if entry:
                         ruta_original = ydl.prepare_filename(entry)
                         ruta_mp3 = os.path.splitext(ruta_original)[0] + ".mp3"
-                        asignar_numero_pista(ruta_mp3, n)
-                        n+=1
+                        asignar_numero_pista(ruta_mp3, n); n+=1
+                        asignar_genero_mp3(ruta_mp3, genero)
+
+                        artistas_pista = extraer_artistas_pista(entry)
+                        if not artista_album and artistas_pista:
+                            artista_album = artistas_pista[0]
+                        asignar_artistas_album_mp3(ruta_mp3, artistas_pista, artista_album)
+                        
                         archivos_descargados.append(ruta_mp3)
 
             print("\t\t>>> DESCARGA DEL ÁLBUM COMPLETA.\n")
@@ -169,12 +248,16 @@ def descargar_album_youtube(url, nombre_album=""):
 # -----------------------------------
 # MÉTODO PARA DESCARGAR UNA PLAYLIST
 # -----------------------------------
-def descargar_playlist_youtube(url, nombre_playlist=""):
+def descargar_playlist_youtube(url, nombre_playlist="", genero=""):
     os.makedirs(DIRECTORIO_SALIDA, exist_ok=True)
 
     ydl_opts = {
         'format': 'bestaudio/best',
-        'outtmpl': f'{DIRECTORIO_SALIDA}/%(playlist_title,playlist)s/%(artist,uploader)s - %(title)s.%(ext)s',
+        'outtmpl': {
+            'default': f'{DIRECTORIO_SALIDA}/%(playlist_title,playlist)s/%(artist,uploader)s - %(title)s.%(ext)s',
+            'pl_thumbnail': '',
+        },
+        'writethumbnail': True,
         'logger': logger(),
 
         'ignoreerrors': True,
@@ -189,8 +272,17 @@ def descargar_playlist_youtube(url, nombre_playlist=""):
             },
             {
                 'key': 'FFmpegMetadata',
-            }
-        ]
+            },
+            {
+                'key': 'FFmpegThumbnailsConvertor',
+                'format': 'jpg',
+            },
+            {
+                'key': 'EmbedThumbnail',
+            },
+        ],
+
+        'postprocessor_args': {'thumbnailsconvertor': ['-vf', 'crop=ih:ih']}
     }
 
     archivos_descargados = []
@@ -209,6 +301,8 @@ def descargar_playlist_youtube(url, nombre_playlist=""):
                         ruta_mp3 = os.path.splitext(ruta_original)[0] + ".mp3"
                         asignar_numero_pista(ruta_mp3,n)
                         n+=1
+
+                        asignar_genero_mp3(ruta_mp3,genero)
 
                         if nombre_playlist and os.path.exists(ruta_mp3):
                             asignar_album_mp3(ruta_mp3, nombre_playlist)
@@ -264,6 +358,7 @@ if __name__ == "__main__":
                 url = input("\t>> Introduce la URL: ").strip()
                 nombre = input("\t>> Indica cómo nombrar el archivo (dejar vacío para asignar el predeterminado): ").strip()
                 nombre_album = input("\t>> Indica qué album asignar (dejar vacío para no asignar): ").strip()
+                genero = input("\t>> Indica qué género musical asignar (dejar vacío para no asignar): ").strip()
                 
                 archivo = descargar_audio_youtube(url,nombre)
                 if archivo and os.path.exists(archivo):
@@ -272,14 +367,16 @@ if __name__ == "__main__":
                     if nombre_album and nombre_album != "":
                         asignar_album_mp3(archivo, nombre_album)
 
+                    asignar_genero_mp3(archivo, genero)
 
             elif eleccion == "2":
                 print("")
                 print("\t>> Opción seleccionada: DESCARGAR UN ÁLBUM.")
                 url = input("\t>> Introduce la URL del álbum: ").strip()
                 nombre_album = input("\t>> Indica cómo nombrar el álbum (dejar vacío para asignar el predeterminado): ").strip()
+                genero = input("\t>> Indica qué género musical asignar (dejar vacío para no asignar): ").strip()
 
-                archivos = descargar_album_youtube(url, nombre_album)
+                archivos = descargar_album_youtube(url, nombre_album, genero)
                 if archivos:
                     print(f"\t>> Escaneando {len(archivos)} archivos...")
                     for archivo in archivos:
@@ -291,8 +388,9 @@ if __name__ == "__main__":
                 print("\t>> Opción seleccionada: DESCARGAR UNA PLAYLIST.")
                 url = input("\t>> Introduce la URL de la playlist: ").strip()
                 nombre_playlist = input("\t>> Indica cómo nombrar la playlist (dejar vacío para asignar el predeterminado): ").strip()
+                genero = input("\t>> Indica qué género musical asignar (dejar vacío para no asignar): ").strip()
 
-                archivos = descargar_playlist_youtube(url, nombre_playlist)
+                archivos = descargar_playlist_youtube(url, nombre_playlist, genero)
                 if archivos:
                     print(f"\t>> Escaneando {len(archivos)} archivos...")
                     for archivo in archivos:
