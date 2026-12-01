@@ -336,15 +336,18 @@ def descargar_playlist_youtube(url, nombre_playlist="", genero=""):
 # -----
 if __name__ == "__main__":
 
-    print("> Comprobando actualizaciones del escáner de virus (ClamAV)...")
-    try:
-        resultado = subprocess.run(["freshclam"], capture_output=True, text=True, timeout=60)
-        if resultado.returncode == 0:
-            print("\t>> Base de datos del escáner actualizada correctamente.")
-        else:
-            print("\t>> ClamAV ya está actualizado o no hubo cambios.")
-    except Exception as e:
-        print(f"\t>> No se pudo actualizar la base de datos.")
+    escanear = input("¿Quieres escanear los archivos descargados? [s/N]: ").strip()
+
+    if escanear.capitalize() == "S":
+        print("> Comprobando actualizaciones del escáner de virus (ClamAV)...")
+        try:
+            resultado = subprocess.run(["freshclam"], capture_output=True, text=True, timeout=60)
+            if resultado.returncode == 0:
+                print("\t>> Base de datos del escáner actualizada correctamente.")
+            else:
+                print("\t>> ClamAV ya está actualizado o no hubo cambios.")
+        except Exception as e:
+            print(f"\t>> No se pudo actualizar la base de datos.")
 
     print("")
     print("#########################################")
@@ -374,10 +377,9 @@ if __name__ == "__main__":
                 
                 archivo = descargar_audio_youtube(url,nombre)
                 if archivo and os.path.exists(archivo):
-                    escanear_archivo(archivo)
+                    if escanear.capitalize() == "S": escanear_archivo(archivo)
 
                     asignar_album_audio(archivo, nombre_album)
-
                     asignar_genero_audio(archivo, genero)
 
             elif eleccion == "2":
@@ -388,7 +390,7 @@ if __name__ == "__main__":
                 genero = input("\t>> Indica qué género musical asignar (dejar vacío para no asignar): ").strip()
 
                 archivos = descargar_album_youtube(url, nombre_album, genero)
-                if archivos:
+                if archivos and escanear.capitalize() == "S":
                     print(f"\t>> Escaneando {len(archivos)} archivos...")
                     for archivo in archivos:
                         if archivo and os.path.exists(archivo):
@@ -402,7 +404,7 @@ if __name__ == "__main__":
                 genero = input("\t>> Indica qué género musical asignar (dejar vacío para no asignar): ").strip()
 
                 archivos = descargar_playlist_youtube(url, nombre_playlist, genero)
-                if archivos:
+                if archivos and escanear.capitalize() == "S":
                     print(f"\t>> Escaneando {len(archivos)} archivos...")
                     for archivo in archivos:
                         if archivo and os.path.exists(archivo):

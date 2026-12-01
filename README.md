@@ -30,7 +30,7 @@ docker run --rm -it \
 
 ### 3. Funcionalidades
 
-El programa presenta un menú interactivo con las siguientes opciones:
+Al iniciar el programa, se consulta si se desea activar el escaneo antivirus con ClamAV durante la sesión (actualizando su base de datos de firmas únicamente en caso afirmativo). A continuación, se muestra un menú interactivo con las siguientes opciones:
 
 | Opción | Acción | Datos solicitados |
 | ------ | ------ | ----------------- |
