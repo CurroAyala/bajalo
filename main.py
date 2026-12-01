@@ -156,6 +156,7 @@ def descargar_audio_youtube(url, nombre=""):
         'postprocessor_args': {
             'thumbnailsconvertor': ['-vf', 'crop=ih:ih'],
             'extractaudio': ['-c:a', 'libopus', '-b:a', '96k'],
+            'metadata': ['-metadata', 'date='],
         }
     }
 
@@ -216,6 +217,7 @@ def descargar_album_youtube(url, nombre_album="", genero=""):
         'postprocessor_args': {
             'thumbnailsconvertor': ['-vf', 'crop=ih:ih'],
             'extractaudio': ['-c:a', 'libopus', '-b:a', '96k'],
+            'metadata': ['-metadata', 'date='],
         }
     }
 
@@ -294,6 +296,7 @@ def descargar_playlist_youtube(url, nombre_playlist="", genero=""):
         'postprocessor_args': {
             'thumbnailsconvertor': ['-vf', 'crop=ih:ih'],
             'extractaudio': ['-c:a', 'libopus', '-b:a', '96k'],
+            'metadata': ['-metadata', 'date='],
         }
     }
 
