@@ -6,9 +6,9 @@
 
 ## Resumen del proyecto
 
-**¡BÁJALO!** es un descargador de audio para YouTube empaquetado en una imagen de Docker. Permite descargar la pista de audio de un vídeo, un álbum completo o una playlist pública, convirtiéndola automáticamente a MP3 a **320 kbps** e incrustando los metadatos del audio.
+**¡BÁJALO!** es un descargador de audio para YouTube empaquetado en una imagen de Docker. Permite descargar la pista de audio de un vídeo, un álbum completo o una playlist pública, convirtiéndola automáticamente a OPUS a **96 kbps**, priorizando el espacio e incrustando los metadatos del audio.
 
-Además, cada archivo descargado es analizado con el antivirus **ClamAV** antes de darse por válido: si se detecta contenido sospechoso, el archivo se elimina de forma automática. Todo el proceso se ejecuta en un entorno aislado y reproducible, sin necesidad de instalar Python, FFmpeg ni ClamAV en el sistema anfitrión.
+Además y de forma opcional, cada archivo descargado es analizado con el antivirus **ClamAV** antes de darse por válido: si se detecta contenido sospechoso, el archivo se elimina de forma automática. Todo el proceso se ejecuta en un entorno aislado y reproducible, sin necesidad de instalar Python, FFmpeg ni ClamAV en el sistema anfitrión.
 
 ## Manual de usuario
 
@@ -85,7 +85,7 @@ Para ello, desde la raíz del proyecto:
 
 - **Bibliotecas de Python:**
   - `yt-dlp` — descarga de audio desde YouTube (vídeos, álbumes y playlists).
-  - `mutagen` — lectura y escritura de metadatos ID3 (etiqueta de álbum) de los archivos MP3.
+  - `mutagen` — lectura y escritura de metadatos de los archivos opus.
 
 - **Herramientas del sistema:**
   - `FFmpeg` — extracción y conversión del audio a formato MP3 a 320 kbps.

@@ -2,7 +2,7 @@ import os
 import readline
 import subprocess
 import yt_dlp
-from mutagen.easyid3 import EasyID3
+from mutagen.oggopus import OggOpus
 
 
 # -----------
@@ -31,32 +31,35 @@ class logger:
 # -------------------
 # MÉTODOS AUXILIARES
 # -------------------
-def asignar_album_mp3(ruta_mp3, nombre_album):
+def asignar_album_audio(ruta_audio, nombre_album=""):
     try:
-        audio = EasyID3(ruta_mp3)
-        audio['album'] = nombre_album
-        audio.save(v2_version=3)
+        audio = OggOpus(ruta_audio)
+        if nombre_album:
+            audio['album'] = nombre_album
+        elif 'album' in audio:
+            del audio['album']
+        audio.save()
     except Exception as e:
-        print(f"\t\t>>> Error asignando álbum en {ruta_mp3}: {e}")
+        print(f"\t\t>>> Error asignando álbum en {ruta_audio}: {e}")
 
-def asignar_numero_pista(ruta_mp3, numero_pista):
+def asignar_numero_pista(ruta_audio, numero_pista):
     try:
-        audio = EasyID3(ruta_mp3)
+        audio = OggOpus(ruta_audio)
         audio['tracknumber'] = str(numero_pista)
-        audio.save(v2_version=3)
+        audio.save()
     except Exception as e:
-        print(f"\t\t>>> Error asignando número de pista en {ruta_mp3}: {e}")
+        print(f"\t\t>>> Error asignando número de pista en {ruta_audio}: {e}")
 
-def asignar_genero_mp3(ruta_mp3, genero=""):
+def asignar_genero_audio(ruta_audio, genero=""):
     try:
-        audio = EasyID3(ruta_mp3)
+        audio = OggOpus(ruta_audio)
         if genero:
             audio['genre'] = genero
         elif 'genre' in audio:
             del audio['genre']
-        audio.save(v2_version=3)
+        audio.save()
     except Exception as e:
-        print(f"\t\t>>> Error asignando género musical en {ruta_mp3}: {e}")
+        print(f"\t\t>>> Error asignando género musical en {ruta_audio}: {e}")
 
 def extraer_artistas_pista(info_video):
     descripcion = info_video.get('description', '')
@@ -80,9 +83,9 @@ def extraer_artistas_pista(info_video):
     return [canal_limpio] if canal_limpio else []
 
 
-def asignar_artistas_album_mp3(ruta_mp3, artistas_pista, artista_album):
+def asignar_artistas_album_audio(ruta_audio, artistas_pista, artista_album):
     try:
-        audio = EasyID3(ruta_mp3)
+        audio = OggOpus(ruta_audio)
 
         if artistas_pista:
             audio['artist'] = ", ".join(artistas_pista)
@@ -90,16 +93,16 @@ def asignar_artistas_album_mp3(ruta_mp3, artistas_pista, artista_album):
         if artista_album:
             audio['albumartist'] = artista_album
 
-        audio.save(v2_version=3)
+        audio.save()
     except Exception as e:
-        print(f"\t\t>>> Error escribiendo artistas en {ruta_mp3}: {e}")
+        print(f"\t\t>>> Error escribiendo artistas en {ruta_audio}: {e}")
 
 
 # --------------------------------
 # MÉTODO PARA ESCANEAR UN ARCHIVO
 # --------------------------------
 def escanear_archivo(ruta):
-    print(f"\t>> Escanenado {ruta}...")
+    print(f"\t>> Escaneando {ruta}...")
     result = subprocess.run(["clamscan", "--no-summary", ruta], capture_output=True)
     
     if result.returncode == 0:
@@ -135,8 +138,8 @@ def descargar_audio_youtube(url, nombre=""):
         'postprocessors': [
             {
                 'key': 'FFmpegExtractAudio',
-                'preferredcodec': 'mp3',
-                'preferredquality': '320',
+                'preferredcodec': 'opus',
+                'preferredquality': '96',
             },
             {
                 'key': 'FFmpegMetadata',
@@ -150,7 +153,10 @@ def descargar_audio_youtube(url, nombre=""):
             },
         ],
 
-        'postprocessor_args': {'thumbnailsconvertor': ['-vf', 'crop=ih:ih']}
+        'postprocessor_args': {
+            'thumbnailsconvertor': ['-vf', 'crop=ih:ih'],
+            'extractaudio': ['-c:a', 'libopus', '-b:a', '96k'],
+        }
     }
 
     with yt_dlp.YoutubeDL(ydl_opts) as ydl:
@@ -158,7 +164,7 @@ def descargar_audio_youtube(url, nombre=""):
 
         try:
             info = ydl.extract_info(url, download=True)
-            ruta_archivo = os.path.splitext(ydl.prepare_filename(info))[0] + ".mp3"
+            ruta_archivo = os.path.splitext(ydl.prepare_filename(info))[0] + ".opus"
 
             print("\t\t>>> DESCARGA COMPLETADA.")
             return ruta_archivo
@@ -192,8 +198,8 @@ def descargar_album_youtube(url, nombre_album="", genero=""):
         'postprocessors': [
             {
                 'key': 'FFmpegExtractAudio',
-                'preferredcodec': 'mp3',
-                'preferredquality': '320',
+                'preferredcodec': 'opus',
+                'preferredquality': '96',
             },
             {
                 'key': 'FFmpegMetadata',
@@ -207,7 +213,10 @@ def descargar_album_youtube(url, nombre_album="", genero=""):
             },
         ],
 
-        'postprocessor_args': {'thumbnailsconvertor': ['-vf', 'crop=ih:ih']}
+        'postprocessor_args': {
+            'thumbnailsconvertor': ['-vf', 'crop=ih:ih'],
+            'extractaudio': ['-c:a', 'libopus', '-b:a', '96k'],
+        }
     }
 
     archivos_descargados = []
@@ -225,16 +234,16 @@ def descargar_album_youtube(url, nombre_album="", genero=""):
                 for entry in info['entries']:
                     if entry:
                         ruta_original = ydl.prepare_filename(entry)
-                        ruta_mp3 = os.path.splitext(ruta_original)[0] + ".mp3"
-                        asignar_numero_pista(ruta_mp3, n); n+=1
-                        asignar_genero_mp3(ruta_mp3, genero)
+                        ruta_audio = os.path.splitext(ruta_original)[0] + ".opus"
+                        asignar_numero_pista(ruta_audio, n); n+=1
+                        asignar_genero_audio(ruta_audio, genero)
 
                         artistas_pista = extraer_artistas_pista(entry)
                         if not artista_album and artistas_pista:
                             artista_album = artistas_pista[0]
-                        asignar_artistas_album_mp3(ruta_mp3, artistas_pista, artista_album)
+                        asignar_artistas_album_audio(ruta_audio, artistas_pista, artista_album)
                         
-                        archivos_descargados.append(ruta_mp3)
+                        archivos_descargados.append(ruta_audio)
 
             print("\t\t>>> DESCARGA DEL ÁLBUM COMPLETA.\n")
             return archivos_descargados
@@ -267,8 +276,8 @@ def descargar_playlist_youtube(url, nombre_playlist="", genero=""):
         'postprocessors': [
             {
                 'key': 'FFmpegExtractAudio',
-                'preferredcodec': 'mp3',
-                'preferredquality': '320',
+                'preferredcodec': 'opus',
+                'preferredquality': '96',
             },
             {
                 'key': 'FFmpegMetadata',
@@ -282,7 +291,10 @@ def descargar_playlist_youtube(url, nombre_playlist="", genero=""):
             },
         ],
 
-        'postprocessor_args': {'thumbnailsconvertor': ['-vf', 'crop=ih:ih']}
+        'postprocessor_args': {
+            'thumbnailsconvertor': ['-vf', 'crop=ih:ih'],
+            'extractaudio': ['-c:a', 'libopus', '-b:a', '96k'],
+        }
     }
 
     archivos_descargados = []
@@ -298,16 +310,16 @@ def descargar_playlist_youtube(url, nombre_playlist="", genero=""):
                 for entry in info['entries']:
                     if entry:
                         ruta_original = ydl.prepare_filename(entry)
-                        ruta_mp3 = os.path.splitext(ruta_original)[0] + ".mp3"
-                        asignar_numero_pista(ruta_mp3,n)
+                        ruta_audio = os.path.splitext(ruta_original)[0] + ".opus"
+                        asignar_numero_pista(ruta_audio,n)
                         n+=1
 
-                        asignar_genero_mp3(ruta_mp3,genero)
+                        asignar_genero_audio(ruta_audio,genero)
 
-                        if nombre_playlist and os.path.exists(ruta_mp3):
-                            asignar_album_mp3(ruta_mp3, nombre_playlist)
+                        if nombre_playlist and os.path.exists(ruta_audio):
+                            asignar_album_audio(ruta_audio, nombre_playlist)
 
-                        archivos_descargados.append(ruta_mp3)
+                        archivos_descargados.append(ruta_audio)
 
             print("\t\t>>> DESCARGA DE LA PLAYLIST COMPLETA.\n")
             return archivos_descargados
@@ -364,10 +376,9 @@ if __name__ == "__main__":
                 if archivo and os.path.exists(archivo):
                     escanear_archivo(archivo)
 
-                    if nombre_album and nombre_album != "":
-                        asignar_album_mp3(archivo, nombre_album)
+                    asignar_album_audio(archivo, nombre_album)
 
-                    asignar_genero_mp3(archivo, genero)
+                    asignar_genero_audio(archivo, genero)
 
             elif eleccion == "2":
                 print("")
