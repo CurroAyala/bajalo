@@ -262,10 +262,14 @@ def descargar_album_youtube(url, nombre_album="", genero=""):
 def descargar_playlist_youtube(url, nombre_playlist="", genero=""):
     os.makedirs(DIRECTORIO_SALIDA, exist_ok=True)
 
+    nombre_album = nombre_playlist
+    if nombre_playlist == "":
+        nombre_playlist = '%(playlist_title,playlist)s'
+
     ydl_opts = {
         'format': 'bestaudio/best',
         'outtmpl': {
-            'default': f'{DIRECTORIO_SALIDA}/%(playlist_title,playlist)s/%(artist,uploader)s - %(title)s.%(ext)s',
+            'default': f'{DIRECTORIO_SALIDA}/{nombre_playlist}/%(title)s.%(ext)s',
             'pl_thumbnail': '',
         },
         'writethumbnail': True,
@@ -319,8 +323,8 @@ def descargar_playlist_youtube(url, nombre_playlist="", genero=""):
 
                         asignar_genero_audio(ruta_audio,genero)
 
-                        if nombre_playlist and os.path.exists(ruta_audio):
-                            asignar_album_audio(ruta_audio, nombre_playlist)
+                        if nombre_album != "" and os.path.exists(ruta_audio):
+                            asignar_album_audio(ruta_audio, nombre_album)
 
                         archivos_descargados.append(ruta_audio)
 
