@@ -82,7 +82,6 @@ def extraer_artistas_pista(info_video):
     canal_limpio = canal.removesuffix(' - Topic').strip()
     return [canal_limpio] if canal_limpio else []
 
-
 def asignar_artistas_album_audio(ruta_audio, artistas_pista, artista_album):
     try:
         audio = OggOpus(ruta_audio)
@@ -96,6 +95,16 @@ def asignar_artistas_album_audio(ruta_audio, artistas_pista, artista_album):
         audio.save()
     except Exception as e:
         print(f"\t\t>>> Error escribiendo artistas en {ruta_audio}: {e}")
+
+def limpiar_etiquetas_residuales(ruta_audio):
+    try:
+        audio = OggOpus(ruta_audio)
+        for etiqueta in ('description', 'comment', 'synopsis', 'purl'):
+            if etiqueta in audio:
+                del audio[etiqueta]
+        audio.save()
+    except Exception as e:
+        print(f"\t\t>>> Error limpiando etiquetas residuales en {ruta_audio}: {e}")
 
 
 # --------------------------------
@@ -166,6 +175,14 @@ def descargar_audio_youtube(url, nombre=""):
         try:
             info = ydl.extract_info(url, download=True)
             ruta_archivo = os.path.splitext(ydl.prepare_filename(info))[0] + ".opus"
+            
+            asignar_album_audio(ruta_archivo, info.get('title', ''))
+            
+            artistas_pista = extraer_artistas_pista(info)
+            artista_album = artistas_pista[0] if artistas_pista else None
+            asignar_artistas_album_audio(ruta_archivo, artistas_pista, artista_album)
+            
+            limpiar_etiquetas_residuales(ruta_archivo)
 
             print("\t\t>>> DESCARGA COMPLETADA.")
             return ruta_archivo
@@ -178,16 +195,16 @@ def descargar_audio_youtube(url, nombre=""):
 # -------------------------------
 # MÉTODO PARA DESCARGAR UN ÁLBUM
 # -------------------------------
-def descargar_album_youtube(url, nombre_album="", genero=""):
+def descargar_album_youtube(url, nombre_carpeta="", genero=""):
     os.makedirs(DIRECTORIO_SALIDA, exist_ok=True)
 
-    if nombre_album == "":
-        nombre_album = '%(playlist_title,playlist)s'
+    if nombre_carpeta == "":
+        nombre_carpeta = '%(playlist_title,playlist)s'
 
     ydl_opts = {
         'format': 'bestaudio/best',
         'outtmpl': {
-            'default': f'{DIRECTORIO_SALIDA}/{nombre_album}/%(playlist_index)s %(title)s.%(ext)s',
+            'default': f'{DIRECTORIO_SALIDA}/{nombre_carpeta}/%(playlist_index)s %(title)s.%(ext)s',
             'pl_thumbnail': '',
         },
         'writethumbnail': True,
@@ -237,6 +254,7 @@ def descargar_album_youtube(url, nombre_album="", genero=""):
                     if entry:
                         ruta_original = ydl.prepare_filename(entry)
                         ruta_audio = os.path.splitext(ruta_original)[0] + ".opus"
+
                         asignar_numero_pista(ruta_audio, n); n+=1
                         asignar_genero_audio(ruta_audio, genero)
 
@@ -244,6 +262,8 @@ def descargar_album_youtube(url, nombre_album="", genero=""):
                         if not artista_album and artistas_pista:
                             artista_album = artistas_pista[0]
                         asignar_artistas_album_audio(ruta_audio, artistas_pista, artista_album)
+
+                        limpiar_etiquetas_residuales(ruta_audio)
                         
                         archivos_descargados.append(ruta_audio)
 
@@ -259,17 +279,16 @@ def descargar_album_youtube(url, nombre_album="", genero=""):
 # -----------------------------------
 # MÉTODO PARA DESCARGAR UNA PLAYLIST
 # -----------------------------------
-def descargar_playlist_youtube(url, nombre_playlist="", genero=""):
+def descargar_playlist_youtube(url, nombre_carpeta="", genero=""):
     os.makedirs(DIRECTORIO_SALIDA, exist_ok=True)
 
-    nombre_album = nombre_playlist
-    if nombre_playlist == "":
-        nombre_playlist = '%(playlist_title,playlist)s'
+    if nombre_carpeta == "":
+        nombre_carpeta = '%(playlist_title,playlist)s'
 
     ydl_opts = {
         'format': 'bestaudio/best',
         'outtmpl': {
-            'default': f'{DIRECTORIO_SALIDA}/{nombre_playlist}/%(title)s.%(ext)s',
+            'default': f'{DIRECTORIO_SALIDA}/{nombre_carpeta}/%(title)s.%(ext)s',
             'pl_thumbnail': '',
         },
         'writethumbnail': True,
@@ -318,15 +337,19 @@ def descargar_playlist_youtube(url, nombre_playlist="", genero=""):
                     if entry:
                         ruta_original = ydl.prepare_filename(entry)
                         ruta_audio = os.path.splitext(ruta_original)[0] + ".opus"
-                        asignar_numero_pista(ruta_audio,n)
-                        n+=1
 
-                        asignar_genero_audio(ruta_audio,genero)
+                        if os.path.exists(ruta_audio):
+                            asignar_numero_pista(ruta_audio,n); n+=1
+                            asignar_genero_audio(ruta_audio,genero)
+                            asignar_album_audio(ruta_audio, entry.get('title', ''))
 
-                        if nombre_album != "" and os.path.exists(ruta_audio):
-                            asignar_album_audio(ruta_audio, nombre_album)
-
-                        archivos_descargados.append(ruta_audio)
+                            artistas_pista = extraer_artistas_pista(entry)
+                            artista_album = artistas_pista[0] if artistas_pista else None
+                            asignar_artistas_album_audio(ruta_audio, artistas_pista, artista_album)
+                            
+                            limpiar_etiquetas_residuales(ruta_audio)
+                            
+                            archivos_descargados.append(ruta_audio)
 
             print("\t\t>>> DESCARGA DE LA PLAYLIST COMPLETA.\n")
             return archivos_descargados
@@ -343,30 +366,35 @@ def descargar_playlist_youtube(url, nombre_playlist="", genero=""):
 # -----
 if __name__ == "__main__":
 
-    escanear = input("¿Quieres escanear los archivos descargados? [s/N]: ").strip()
-
-    if escanear.capitalize() == "S":
-        print("> Comprobando actualizaciones del escáner de virus (ClamAV)...")
-        try:
-            resultado = subprocess.run(["freshclam"], capture_output=True, text=True, timeout=60)
-            if resultado.returncode == 0:
-                print("\t>> Base de datos del escáner actualizada correctamente.")
-            else:
-                print("\t>> ClamAV ya está actualizado o no hubo cambios.")
-        except Exception as e:
-            print(f"\t>> No se pudo actualizar la base de datos.")
-
-    print("")
-    print("#########################################")
-    print("##               ¡BÁJALO!             ##")
-    print("##-------------------------------------##")
-    print("## Descargador de audio para YouTube. ##")
-    print("#########################################")
-    print("##        Creado por Curro Ayala.     ##")
-    print("#########################################")
-
+    limpiar = 'cls' if os.name == 'nt' else 'clear'
+    subprocess.run(limpiar, shell=True)
+    
     try:
+        escanear = input("¿Quieres escanear los archivos descargados? [s/N]: ").strip()
+                    
+        if escanear.capitalize() == "S":
+            print("> Comprobando actualizaciones del escáner de virus (ClamAV)...")
+            try:
+                resultado = subprocess.run(["freshclam"], capture_output=True, text=True, timeout=60)
+                if resultado.returncode == 0:
+                    print("\t>> Base de datos del escáner actualizada correctamente.")
+                else:
+                    print("\t>> ClamAV ya está actualizado o no hubo cambios.")
+            except Exception as e:
+                print(f"\t>> No se pudo actualizar la base de datos.")
+
+        print("")
+        print("#########################################")
+        print("##               ¡BÁJALO!             ##")
+        print("##-------------------------------------##")
+        print("## Descargador de audio para YouTube. ##")
+        print("#########################################")
+        print("##        Creado por Curro Ayala.     ##")
+        print("#########################################")
+        
         while True:
+            
+            
             eleccion = input("\n> ¿Qué quieres descargar?\n" +
             "  Escribe [1] para descargar un audio,\n" +
             "          [2] para descargar un álbum,\n"
@@ -379,24 +407,21 @@ if __name__ == "__main__":
                 print("\t>> Opción seleccionada: DESCARGAR UN AUDIO.")
                 url = input("\t>> Introduce la URL: ").strip()
                 nombre = input("\t>> Indica cómo nombrar el archivo (dejar vacío para asignar el predeterminado): ").strip()
-                nombre_album = input("\t>> Indica qué album asignar (dejar vacío para no asignar): ").strip()
                 genero = input("\t>> Indica qué género musical asignar (dejar vacío para no asignar): ").strip()
                 
                 archivo = descargar_audio_youtube(url,nombre)
                 if archivo and os.path.exists(archivo):
                     if escanear.capitalize() == "S": escanear_archivo(archivo)
-
-                    asignar_album_audio(archivo, nombre_album)
                     asignar_genero_audio(archivo, genero)
 
             elif eleccion == "2":
                 print("")
                 print("\t>> Opción seleccionada: DESCARGAR UN ÁLBUM.")
                 url = input("\t>> Introduce la URL del álbum: ").strip()
-                nombre_album = input("\t>> Indica cómo nombrar el álbum (dejar vacío para asignar el predeterminado): ").strip()
+                nombre_carpeta = input("\t>> Indica cómo nombrar la carpeta contenedora (dejar vacío para usar el nombre del álbum): ").strip()
                 genero = input("\t>> Indica qué género musical asignar (dejar vacío para no asignar): ").strip()
 
-                archivos = descargar_album_youtube(url, nombre_album, genero)
+                archivos = descargar_album_youtube(url, nombre_carpeta, genero)
                 if archivos and escanear.capitalize() == "S":
                     print(f"\t>> Escaneando {len(archivos)} archivos...")
                     for archivo in archivos:
@@ -407,10 +432,10 @@ if __name__ == "__main__":
                 print("")
                 print("\t>> Opción seleccionada: DESCARGAR UNA PLAYLIST.")
                 url = input("\t>> Introduce la URL de la playlist: ").strip()
-                nombre_playlist = input("\t>> Indica cómo nombrar la playlist (dejar vacío para asignar el predeterminado): ").strip()
+                nombre_carpeta = input("\t>> Indica cómo nombrar la carpeta contenedora (dejar vacío para usar el nombre de la playlist): ").strip()
                 genero = input("\t>> Indica qué género musical asignar (dejar vacío para no asignar): ").strip()
 
-                archivos = descargar_playlist_youtube(url, nombre_playlist, genero)
+                archivos = descargar_playlist_youtube(url, nombre_carpeta, genero)
                 if archivos and escanear.capitalize() == "S":
                     print(f"\t>> Escaneando {len(archivos)} archivos...")
                     for archivo in archivos:
